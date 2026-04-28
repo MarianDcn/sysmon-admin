@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ro" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SysMon Admin – Mașini</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-gray-950 text-gray-100">
+
+  <header class="bg-gray-900 border-b border-gray-800 px-4 py-3 flex items-center justify-between sticky top-0 z-10">
+    <div class="flex items-center gap-2.5">
+      <div class="w-7 h-7 bg-blue-600 rounded-lg flex items-center justify-center">
+        <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18"/>
+        </svg>
+      </div>
+      <span class="font-semibold text-white text-sm">SysMon Admin</span>
+    </div>
+    <div class="flex items-center gap-3">
+      <span id="userEmail" class="text-gray-500 text-xs hidden sm:block"></span>
+      <button id="logoutBtn" class="text-gray-400 hover:text-white text-xs px-3 py-1.5 rounded-lg hover:bg-gray-800 transition">
+        Deconectare
+      </button>
+    </div>
+  </header>
+
+  <main class="p-4 sm:p-6">
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-lg font-semibold text-white">Mașini</h1>
+        <p id="subtitle" class="text-gray-500 text-sm mt-0.5">Se încarcă...</p>
+      </div>
+      <button id="refreshBtn" class="text-gray-400 hover:text-white text-sm px-3 py-1.5 rounded-lg hover:bg-gray-800 transition">
+        Reîncarcă
+      </button>
+    </div>
+
+    <div id="loadingSpinner" class="flex items-center justify-center h-48">
+      <div class="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+    </div>
+
+    <div id="clientsGrid" class="hidden grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
+    <div id="emptyState" class="hidden bg-gray-900 border border-gray-800 rounded-xl p-12 text-center">
+      <p class="text-gray-500">Nicio mașină conectată încă.</p>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script>
+    const SUPABASE_URL = 'https://ikxwjfltuqrtcptuzqbb.supabase.co'
+    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlreHdqZmx0dXFydGNwdHV6cWJiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzczOTg2NzUsImV4cCI6MjA5Mjk3NDY3NX0.5gYEIHuVTRjmDQRY2nNjnk8idv9PCWJ1pu6ahRME-pA'
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+
+    let clients = []
+
+    db.auth.getSession().then(({ data: { session } }) => {
+      if (!session) { window.location.href = 'index.html'; return }
+      document.getElementById('userEmail').textContent = session.user.email
+      loadClients()
+      setInterval(loadClients, 15000)
+    })
+
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      await db.auth.signOut()
+      window.location.href = 'index.html'
+    })
+
+    document.getElementById('refreshBtn').addEventListener('click', loadClients)
+
+    async function loadClients() {
+      const { data } = await db.from('clients').select('*').order('machine_name')
+      if (!data) return
+      clients = data
+      renderClients()
+    }
+
+    async function toggleEnabled(id, currentValue) {
+      const newValue = !currentValue
+      clients = clients.map(c => c.id === id ? { ...c, is_enabled: newValue } : c)
+      renderClients()
+      await db.from('clients').update({ is_enabled: newValue }).eq('id', id)
+    }
+
+    function lastSeenText(dateStr) {
+      const diff = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000)
+      if (diff < 60) return `acum ${diff}s`
+      if (diff < 3600) return `acum ${Math.floor(diff / 60)}m`
+      return `acum ${Math.floor(diff / 3600)}h`
+    }
+
+    function renderClients() {
+      const grid = document.getElementById('clientsGrid')
+      const spinner = document.getElementById('loadingSpinner')
+      const empty = document.getElementById('emptyState')
+      const subtitle = document.getElementById('subtitle')
+
+      spinner.classList.add('hidden')
+      subtitle.textContent = `${clients.length} client${clients.length !== 1 ? 'i' : ''} înregistrat${clients.length !== 1 ? 'i' : ''}`
+
+      if (clients.length === 0) {
+        grid.classList.add('hidden')
+        empty.classList.remove('hidden')
+        return
+      }
+
+      empty.classList.add('hidden')
+      grid.classList.remove('hidden')
+
+      grid.innerHTML = clients.map(c => `
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 flex flex-col gap-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <h2 class="font-semibold text-white text-sm truncate">${c.machine_name}</h2>
+              <p class="text-gray-500 text-xs mt-0.5">${c.ip_address}</p>
+            </div>
+            <span class="shrink-0 inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full font-medium ${c.is_online ? 'bg-green-900/40 text-green-400' : 'bg-gray-800 text-gray-500'}">
+              <span class="w-1.5 h-1.5 rounded-full ${c.is_online ? 'bg-green-400' : 'bg-gray-600'}"></span>
+              ${c.is_online ? 'Online' : 'Offline'}
+            </span>
+          </div>
+
+          <div class="text-xs text-gray-500 space-y-1">
+            <div class="flex justify-between">
+              <span>OS</span>
+              <span class="text-gray-400 truncate ml-2 max-w-[140px]">${(c.os_version || '').replace('Microsoft Windows NT ', 'Win ')}</span>
+            </div>
+            <div class="flex justify-between">
+              <span>Agent</span>
+              <span class="text-gray-400">v${c.agent_version}</span>
+            </div>
+            <div class="flex justify-between">
+              <span>Văzut</span>
+              <span class="text-gray-400">${lastSeenText(c.last_seen)}</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1 border-t border-gray-800">
+            <div class="flex items-center gap-2">
+              <button onclick="toggleEnabled('${c.id}', ${c.is_enabled})"
+                class="relative w-9 h-5 rounded-full transition-colors ${c.is_enabled ? 'bg-blue-600' : 'bg-gray-700'}">
+                <span class="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${c.is_enabled ? 'translate-x-4' : 'translate-x-0'}"></span>
+              </button>
+              <span class="text-xs text-gray-400">${c.is_enabled ? 'Activ' : 'Oprit'}</span>
+            </div>
+            <a href="machine.html?id=${c.machine_id}" class="text-xs text-blue-400 hover:text-blue-300 transition">
+              Detalii →
+            </a>
+          </div>
+        </div>
+      `).join('')
+    }
+  </script>
+</body>
+</html>

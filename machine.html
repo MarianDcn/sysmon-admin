@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="ro" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SysMon Admin – Mașină</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-gray-950 text-gray-100">
+
+  <header class="bg-gray-900 border-b border-gray-800 px-4 py-3 flex items-center justify-between sticky top-0 z-10">
+    <div class="flex items-center gap-3">
+      <a href="dashboard.html" class="text-gray-500 hover:text-white transition text-sm">← Înapoi</a>
+      <span class="text-gray-700">/</span>
+      <span id="machineName" class="text-white text-sm font-medium">...</span>
+    </div>
+    <button id="refreshBtn" class="text-gray-400 hover:text-white text-xs px-3 py-1.5 rounded-lg hover:bg-gray-800 transition">
+      Reîncarcă
+    </button>
+  </header>
+
+  <main class="p-4 sm:p-6">
+    <!-- Tabs -->
+    <div class="flex gap-1 mb-4 bg-gray-900 border border-gray-800 rounded-xl p-1 w-fit overflow-x-auto">
+      <button onclick="switchTab('procese')" id="tab-procese"
+        class="px-3 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 bg-gray-800 text-white whitespace-nowrap">
+        Procese <span id="count-procese" class="text-xs px-1.5 py-0.5 rounded-full bg-gray-700 text-gray-300">0</span>
+      </button>
+      <button onclick="switchTab('taburi')" id="tab-taburi"
+        class="px-3 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 text-gray-500 hover:text-gray-300 whitespace-nowrap">
+        Tab-uri Chrome <span id="count-taburi" class="text-xs px-1.5 py-0.5 rounded-full bg-gray-800 text-gray-600">0</span>
+      </button>
+      <button onclick="switchTab('blocate')" id="tab-blocate"
+        class="px-3 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 text-gray-500 hover:text-gray-300 whitespace-nowrap">
+        Blocate <span id="count-blocate" class="text-xs px-1.5 py-0.5 rounded-full bg-gray-800 text-gray-600">0</span>
+      </button>
+    </div>
+
+    <div id="loadingSpinner" class="flex items-center justify-center h-48">
+      <div class="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+    </div>
+
+    <!-- Procese -->
+    <div id="view-procese" class="hidden">
+      <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+        <div class="p-3 border-b border-gray-800">
+          <input id="searchProc" type="text" placeholder="Caută proces..."
+            class="w-full bg-gray-800 text-white text-sm rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 transition"
+            oninput="filterProcesses()">
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="border-b border-gray-800 text-gray-500 text-xs">
+                <th class="text-left px-4 py-2.5 font-medium">Proces</th>
+                <th class="text-left px-4 py-2.5 font-medium hidden sm:table-cell">Titlu fereastră</th>
+                <th class="text-right px-4 py-2.5 font-medium">RAM</th>
+                <th class="text-right px-4 py-2.5 font-medium">PID</th>
+                <th class="px-4 py-2.5"></th>
+              </tr>
+            </thead>
+            <tbody id="processTable"></tbody>
+          </table>
+          <p id="noProcesses" class="hidden text-center text-gray-600 py-8 text-sm">Niciun proces găsit.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Taburi -->
+    <div id="view-taburi" class="hidden">
+      <div class="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="border-b border-gray-800 text-gray-500 text-xs">
+                <th class="text-left px-4 py-2.5 font-medium">Titlu</th>
+                <th class="text-left px-4 py-2.5 font-medium hidden md:table-cell">URL</th>
+                <th class="px-4 py-2.5"></th>
+              </tr>
+            </thead>
+            <tbody id="tabsTable"></tbody>
+          </table>
+          <p id="noTabs" class="hidden text-center text-gray-600 py-8 text-sm">Niciun tab Chrome activ.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Blocate -->
+    <div id="view-blocate" class="hidden space-y-4">
+      <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
+        <h3 class="text-sm font-semibold text-white mb-3">Site-uri blocate</h3>
+        <div class="flex gap-2 mb-3">
+          <input id="newSite" type="text" placeholder="exemplu.com"
+            class="flex-1 bg-gray-800 text-white text-sm rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 transition"
+            onkeydown="if(event.key==='Enter') blockSite()">
+          <button onclick="blockSite()" class="bg-red-600 hover:bg-red-500 text-white text-sm px-4 py-2 rounded-lg transition">
+            Blochează
+          </button>
+        </div>
+        <div id="sitesList" class="space-y-1.5">
+          <p class="text-gray-600 text-xs py-2">Niciun site blocat.</p>
+        </div>
+      </div>
+
+      <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
+        <h3 class="text-sm font-semibold text-white mb-3">Procese blocate</h3>
+        <div class="flex gap-2 mb-3">
+          <input id="newProcess" type="text" placeholder="notepad"
+            class="flex-1 bg-gray-800 text-white text-sm rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-blue-500 transition"
+            onkeydown="if(event.key==='Enter') blockProcess()">
+          <button onclick="blockProcess()" class="bg-red-600 hover:bg-red-500 text-white text-sm px-4 py-2 rounded-lg transition">
+            Blochează
+          </button>
+        </div>
+        <div id="processesList" class="space-y-1.5">
+          <p class="text-gray-600 text-xs py-2">Niciun proces blocat.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script>
+    const SUPABASE_URL = 'https://ikxwjfltuqrtcptuzqbb.supabase.co'
+    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlreHdqZmx0dXFydGNwdHV6cWJiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzczOTg2NzUsImV4cCI6MjA5Mjk3NDY3NX0.5gYEIHuVTRjmDQRY2nNjnk8idv9PCWJ1pu6ahRME-pA'
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+
+    const machineId = new URLSearchParams(window.location.search).get('id')
+    if (!machineId) window.location.href = 'dashboard.html'
+
+    let processes = [], tabs = [], blockedSites = [], blockedProcesses = []
+    let activeTab = 'procese'
+
+    db.auth.getSession().then(({ data: { session } }) => {
+      if (!session) { window.location.href = 'index.html'; return }
+      loadAll()
+      setInterval(loadAll, 10000)
+    })
+
+    document.getElementById('refreshBtn').addEventListener('click', loadAll)
+
+    async function loadAll() {
+      const [p, t, bs, bp, cl] = await Promise.all([
+        db.from('processes').select('*').eq('machine_id', machineId).order('process_name'),
+        db.from('chrome_tabs').select('*').eq('machine_id', machineId),
+        db.from('blocked_sites').select('*').eq('machine_id', machineId),
+        db.from('blocked_processes').select('*').eq('machine_id', machineId),
+        db.from('clients').select('machine_name').eq('machine_id', machineId).single(),
+      ])
+      if (p.data) processes = p.data
+      if (t.data) tabs = t.data
+      if (bs.data) blockedSites = bs.data
+      if (bp.data) blockedProcesses = bp.data
+      if (cl.data) document.getElementById('machineName').textContent = cl.data.machine_name
+
+      updateCounts()
+      document.getElementById('loadingSpinner').classList.add('hidden')
+      renderActive()
+    }
+
+    function updateCounts() {
+      document.getElementById('count-procese').textContent = processes.length
+      document.getElementById('count-taburi').textContent = tabs.length
+      document.getElementById('count-blocate').textContent = blockedSites.length + blockedProcesses.length
+    }
+
+    function switchTab(name) {
+      activeTab = name
+      const tabs_list = ['procese', 'taburi', 'blocate']
+      tabs_list.forEach(t => {
+        const btn = document.getElementById(`tab-${t}`)
+        const view = document.getElementById(`view-${t}`)
+        const count = document.getElementById(`count-${t}`)
+        if (t === name) {
+          btn.className = 'px-3 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 bg-gray-800 text-white whitespace-nowrap'
+          count.className = 'text-xs px-1.5 py-0.5 rounded-full bg-gray-700 text-gray-300'
+          view.classList.remove('hidden')
+        } else {
+          btn.className = 'px-3 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-1.5 text-gray-500 hover:text-gray-300 whitespace-nowrap'
+          count.className = 'text-xs px-1.5 py-0.5 rounded-full bg-gray-800 text-gray-600'
+          view.classList.add('hidden')
+        }
+      })
+      renderActive()
+    }
+
+    function renderActive() {
+      if (activeTab === 'procese') renderProcesses()
+      else if (activeTab === 'taburi') renderTabs()
+      else renderBlocked()
+    }
+
+    function filterProcesses() { renderProcesses() }
+
+    function renderProcesses() {
+      const search = (document.getElementById('searchProc').value || '').toLowerCase()
+      const filtered = processes.filter(p =>
+        p.process_name.toLowerCase().includes(search) ||
+        (p.window_title || '').toLowerCase().includes(search)
+      )
+      const tbody = document.getElementById('processTable')
+      const noEl = document.getElementById('noProcesses')
+      if (filtered.length === 0) {
+        tbody.innerHTML = ''
+        noEl.classList.remove('hidden')
+        return
+      }
+      noEl.classList.add('hidden')
+      tbody.innerHTML = filtered.map(p => `
+        <tr class="border-b border-gray-800/50 hover:bg-gray-800/30 transition">
+          <td class="px-4 py-2.5 text-white font-mono text-xs">${esc(p.process_name)}</td>
+          <td class="px-4 py-2.5 text-gray-400 text-xs max-w-[200px] truncate hidden sm:table-cell">${esc(p.window_title) || '—'}</td>
+          <td class="px-4 py-2.5 text-gray-400 text-xs text-right">${Math.round(p.memory_mb)} MB</td>
+          <td class="px-4 py-2.5 text-gray-600 text-xs text-right">${p.process_id}</td>
+          <td class="px-4 py-2.5 text-right">
+            <button onclick="killProcess('${p.process_id}','${esc(p.process_name)}')"
+              class="text-xs text-red-400 hover:text-red-300 hover:bg-red-900/20 px-2 py-1 rounded transition">Kill</button>
+          </td>
+        </tr>
+      `).join('')
+    }
+
+    function renderTabs() {
+      const tbody = document.getElementById('tabsTable')
+      const noEl = document.getElementById('noTabs')
+      if (tabs.length === 0) {
+        tbody.innerHTML = ''
+        noEl.classList.remove('hidden')
+        return
+      }
+      noEl.classList.add('hidden')
+      tbody.innerHTML = tabs.map(t => `
+        <tr class="border-b border-gray-800/50 hover:bg-gray-800/30 transition">
+          <td class="px-4 py-2.5">
+            <div class="flex items-center gap-2">
+              ${t.is_active ? '<span class="w-1.5 h-1.5 bg-green-400 rounded-full shrink-0"></span>' : ''}
+              <span class="text-white text-xs truncate max-w-[180px]">${esc(t.title) || '—'}</span>
+            </div>
+          </td>
+          <td class="px-4 py-2.5 text-gray-500 text-xs max-w-[240px] truncate hidden md:table-cell">${esc(t.url)}</td>
+          <td class="px-4 py-2.5 text-right">
+            <button onclick="closeTab('${esc(t.url)}','${esc(t.title)}')"
+              class="text-xs text-orange-400 hover:text-orange-300 hover:bg-orange-900/20 px-2 py-1 rounded transition">Închide</button>
+          </td>
+        </tr>
+      `).join('')
+    }
+
+    function renderBlocked() {
+      const sitesEl = document.getElementById('sitesList')
+      const procsEl = document.getElementById('processesList')
+
+      sitesEl.innerHTML = blockedSites.length === 0
+        ? '<p class="text-gray-600 text-xs py-2">Niciun site blocat.</p>'
+        : blockedSites.map(s => `
+          <div class="flex items-center justify-between bg-gray-800 rounded-lg px-3 py-2">
+            <span class="text-sm text-gray-300 font-mono">${esc(s.domain)}</span>
+            <button onclick="unblockSite('${s.id}','${esc(s.domain)}')" class="text-xs text-gray-500 hover:text-white transition">Deblochează</button>
+          </div>`).join('')
+
+      procsEl.innerHTML = blockedProcesses.length === 0
+        ? '<p class="text-gray-600 text-xs py-2">Niciun proces blocat.</p>'
+        : blockedProcesses.map(p => `
+          <div class="flex items-center justify-between bg-gray-800 rounded-lg px-3 py-2">
+            <span class="text-sm text-gray-300 font-mono">${esc(p.process_name)}</span>
+            <button onclick="unblockProcess('${p.id}','${esc(p.process_name)}')" class="text-xs text-gray-500 hover:text-white transition">Deblochează</button>
+          </div>`).join('')
+    }
+
+    async function sendCommand(type, payload) {
+      await db.from('commands').insert({
+        machine_id: machineId,
+        command_type: type,
+        payload: JSON.stringify(payload),
+        status: 'pending',
+      })
+    }
+
+    async function killProcess(pid, name) {
+      await sendCommand('kill_process', { process_id: parseInt(pid), process_name: name })
+      processes = processes.filter(p => p.process_id != pid)
+      updateCounts()
+      renderProcesses()
+    }
+
+    async function closeTab(url, title) {
+      await sendCommand('close_tab', { url, title })
+      tabs = tabs.filter(t => t.url !== url)
+      updateCounts()
+      renderTabs()
+    }
+
+    async function blockSite() {
+      const domain = document.getElementById('newSite').value.trim().replace(/^www\./, '')
+      if (!domain) return
+      await sendCommand('block_site', { domain })
+      await db.from('blocked_sites').insert({ machine_id: machineId, domain })
+      document.getElementById('newSite').value = ''
+      await loadAll()
+    }
+
+    async function unblockSite(id, domain) {
+      await sendCommand('unblock_site', { domain })
+      await db.from('blocked_sites').delete().eq('id', id)
+      blockedSites = blockedSites.filter(s => s.id !== id)
+      updateCounts()
+      renderBlocked()
+    }
+
+    async function blockProcess() {
+      const name = document.getElementById('newProcess').value.trim()
+      if (!name) return
+      await sendCommand('block_process', { process_name: name })
+      await db.from('blocked_processes').insert({ machine_id: machineId, process_name: name })
+      document.getElementById('newProcess').value = ''
+      await loadAll()
+    }
+
+    async function unblockProcess(id, name) {
+      await sendCommand('unblock_process', { process_name: name })
+      await db.from('blocked_processes').delete().eq('id', id)
+      blockedProcesses = blockedProcesses.filter(p => p.id !== id)
+      updateCounts()
+      renderBlocked()
+    }
+
+    function esc(str) {
+      return (str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')
+    }
+  </script>
+</body>
+</html>
